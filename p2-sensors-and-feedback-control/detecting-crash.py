@@ -19,7 +19,7 @@ def move_backward(degrees, power_limit=50):
     BP.set_motor_position(BP.PORT_C, BP.get_motor_encoder(BP.PORT_C) - degrees)
     time.sleep(2)  
 
-def left_bump_detected()
+def left_bump_detected():
     return BP.get_sensor(BP.PORT_1) == 1 # CHANGE THIS VALUE
 
 def right_bump_detected():
