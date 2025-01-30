@@ -16,6 +16,7 @@ BACKWARD_DEGREES = 200
 # Movement functions
 def move_forward():
     """Moves the robot forward with power control."""
+    print("moving forwards")
     BP.set_motor_limits(BP.PORT_B, DEFAULT_POWER)
     BP.set_motor_limits(BP.PORT_C, DEFAULT_POWER - 1.46)  # Adjusted for straight motion
     BP.set_motor_power(BP.PORT_B, DEFAULT_POWER)
@@ -23,26 +24,33 @@ def move_forward():
 
 def move_backward():
     """Moves the robot backward slightly."""
+    print("Moving backwards")
     BP.set_motor_limits(BP.PORT_B, DEFAULT_POWER)
     BP.set_motor_limits(BP.PORT_C, DEFAULT_POWER - 1.46)
-    BP.set_motor_position(BP.PORT_B, BP.get_motor_encoder(BP.PORT_B) - BACKWARD_DEGREES)
-    BP.set_motor_position(BP.PORT_C, BP.get_motor_encoder(BP.PORT_C) - BACKWARD_DEGREES)
-    time.sleep(1.5)  # Allow time for movement
+    BP.set_motor_power(BP.PORT_B, -30)
+    BP.set_motor_power(BP.PORT_C, -30)
+    # BP.set_motor_position(BP.PORT_B, BP.get_motor_encoder(BP.PORT_B) - BACKWARD_DEGREES)
+    # BP.set_motor_position(BP.PORT_C, BP.get_motor_encoder(BP.PORT_C) - BACKWARD_DEGREES)
+    time.sleep(1)  # Allow time for movement
+    BP.set_motor_power(BP.PORT_B, 0)
+    BP.set_motor_power(BP.PORT_C, 0)
 
 def turn_left():
     """Turns left by rotating wheels in opposite directions."""
-    BP.set_motor_limits(BP.PORT_B, TURN_POWER)
-    BP.set_motor_limits(BP.PORT_C, TURN_POWER)
-    BP.set_motor_position(BP.PORT_B, BP.get_motor_encoder(BP.PORT_B) - TURN_ANGLE)
-    BP.set_motor_position(BP.PORT_C, BP.get_motor_encoder(BP.PORT_C) + TURN_ANGLE)
-    time.sleep(1)  # Allow time for turning
-
-def turn_right():
-    """Turns right by rotating wheels in opposite directions."""
+    print("Turning left")
     BP.set_motor_limits(BP.PORT_B, TURN_POWER)
     BP.set_motor_limits(BP.PORT_C, TURN_POWER)
     BP.set_motor_position(BP.PORT_B, BP.get_motor_encoder(BP.PORT_B) + TURN_ANGLE)
     BP.set_motor_position(BP.PORT_C, BP.get_motor_encoder(BP.PORT_C) - TURN_ANGLE)
+    time.sleep(1)  # Allow time for turning
+
+def turn_right():
+    """Turns right by rotating wheels in opposite directions."""
+    print("Turning right")
+    BP.set_motor_limits(BP.PORT_B, TURN_POWER)
+    BP.set_motor_limits(BP.PORT_C, TURN_POWER)
+    BP.set_motor_position(BP.PORT_B, BP.get_motor_encoder(BP.PORT_B) - TURN_ANGLE)
+    BP.set_motor_position(BP.PORT_C, BP.get_motor_encoder(BP.PORT_C) + TURN_ANGLE)
     time.sleep(1)  # Allow time for turning
 
 def stop_robot():
@@ -73,10 +81,13 @@ try:
             right_b = right_bump_detected()
 
             if left_b or right_b:
+                print("Collision detected, left: " + str(left_b) + " right: " + str(right_b))
                 stop_robot()  # Stop before maneuvering
 
                 # Move backward slightly
                 move_backward()
+
+                time.sleep(1)
 
                 # Turn based on which sensor was triggered
                 if right_b:
@@ -86,7 +97,7 @@ try:
                 
                 break  # Resume moving forward
 
-            time.sleep(0.1)  # Check for collisions every 100ms
+            time.sleep(0.5)  # Check for collisions every 100ms
 
 except KeyboardInterrupt:
     print("\nProgram interrupted! Stopping the robot.")
