@@ -1,6 +1,7 @@
 import time
 import brickpi3
 from collections import deque
+from sensor_orientation import initialize_sensor_orientation, turn_sensor
 
 # Initialize BrickPi3
 BP = brickpi3.BrickPi3()
@@ -48,10 +49,12 @@ def proportional_control():
     print(f"Distance: {distance} cm, Error: {error}, Speed: {speed}")
 
 try:
+    initialize_sensor_orientation()  # Ensure sensor is facing forward
     # Main control loop
     while True:
         proportional_control()
         time.sleep(0.02)  # Small delay to reduce CPU usage
+
 
 except KeyboardInterrupt:
     print("\nProgram interrupted! Stopping the robot.")

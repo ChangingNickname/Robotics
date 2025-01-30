@@ -1,6 +1,7 @@
 import time
 import brickpi3
 from collections import deque
+from sensor_orientation import initialize_sensor_orientation, turn_sensor
 
 # Initialize BrickPi3
 BP = brickpi3.BrickPi3()
@@ -52,6 +53,8 @@ def wall_following_control():
     print(f"Distance: {distance} cm, Error: {error}, Left Speed: {left_speed}, Right Speed: {right_speed}")
 
 try:
+    initialize_sensor_orientation()  # Start with the sensor forward
+    turn_sensor(-90)  # Point sensor left for wall following
     # Main control loop
     while True:
         wall_following_control()
