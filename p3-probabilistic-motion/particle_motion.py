@@ -35,6 +35,12 @@ def display_particles(particles):
     """Display particles using web interface."""
     print("drawParticles:" + str(particles))
 
+    # Draw orientation lines
+    for (x, y, theta) in particles:
+        x_end = x + 0.02 * math.cos(theta)  # Small line in direction of theta
+        y_end = y + 0.02 * math.sin(theta)
+        print("drawLine:" + str((x, y, x_end, y_end)))
+
 # Execute the square trajectory (10cm steps, left turns)
 for _ in range(4):
     particles = move_particles_forward(particles, 0.1, sigma_e, sigma_f)
