@@ -48,6 +48,9 @@ def navigate_to_waypoint(particles, Wx, Wy):
     particles = rotate_particles(particles, turn_angle, sigma_g)
     print("drawParticles:" + str(particles))  # Display updated particles
     
+    # Draw movement path
+    print("drawLine:" + str((x, y, Wx, Wy)))
+
     # Move forward
     distance = math.sqrt((Wx - x)**2 + (Wy - y)**2)
     particles = move_particles_forward(particles, distance, sigma_e, sigma_f)
