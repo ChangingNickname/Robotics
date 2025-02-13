@@ -90,6 +90,8 @@ def navigate_to_waypoint(Wx, Wy):
     
     theta_goal = math.atan2(Wy - y, Wx - x)
     turn_angle = theta_goal - theta
+    if turn_angle > math.pi:
+        turn_angle -= 2 * math.pi
 
     # Rotate first
     print("theta goal " + str(theta_goal))
