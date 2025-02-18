@@ -1,0 +1,177 @@
+'''This script allows the robot to navigate towards 
+user-specified waypoints using odometry-based motion.'''
+import time
+import brickpi3
+import random
+import math
+import numpy as np
+
+# sigma_e, sigma_f, sigma_g = 0.5, 0.02, 0.05  # Noise standard deviations (for 10cm forward, pi/2 radians turned)
+var_per_d_e, var_per_d_f, var_per_a_g = 0.025, 0.00004, 0.00159     # Variance relative to distance moved / angle turned
+sigma_s = 0.0001 # standard deviation of sensor readings
+const_k = 0.0001 # constant used for giving 'heavy tails'/robustness to likelihood
+
+# Initialize particles at (0,0,0)
+NUM_PARTICLES = 100
+particles = [(0, 0, 0) for _ in range(NUM_PARTICLES)]
+
+BP = brickpi3.BrickPi3()
+
+# Movement parameters
+DEFAULT_POWER = 50  # Base power limit
+TURN_ANGLE = 250 # 250 = pi/2 radians clockwise  ==>  deg/rad = 500/pi
+DEG_PER_RAD = 500 / math.pi
+DISTANCE = 835 # 835 = 0.4 m ==> deg/m = 835/0.4 = 2087.5
+DEG_PER_METRE = 2080
+DESIRED_DISTANCE = DISTANCE / 4
+
+# Parameters for scale conversion to display
+SCALE = 400
+OFFSET = 80
+
+# Function to move forward by a specified number of degrees
+def move_forward(degrees, power_limit=DEFAULT_POWER):
+    BP.set_motor_limits(BP.PORT_B, power_limit)  # Limit power for left wheel
+    BP.set_motor_limits(BP.PORT_C, power_limit-1.46)  # Limit power for right wheel
+    BP.set_motor_position(BP.PORT_B, BP.get_motor_encoder(BP.PORT_B) + degrees)
+    BP.set_motor_position(BP.PORT_C, BP.get_motor_encoder(BP.PORT_C) + degrees)
+    time.sleep(2)
+
+# Function to turn left by a specified number of degrees
+def turn_left(degrees, power_limit=DEFAULT_POWER):
+    BP.set_motor_limits(BP.PORT_B, power_limit)  # Limit power for left wheel
+    BP.set_motor_limits(BP.PORT_C, power_limit-1.46)  # Limit power for right wheel
+    BP.set_motor_position(BP.PORT_B, BP.get_motor_encoder(BP.PORT_B) + degrees)  # Left wheel backward
+    BP.set_motor_position(BP.PORT_C, BP.get_motor_encoder(BP.PORT_C) - degrees)  # Right wheel forward
+    time.sleep(2)
+
+def move_particles_forward(particles, D):
+    """Move particles forward with noise."""
+    new_particles = []
+    for (x, y, theta) in particles:
+        e = random.gauss(0, math.sqrt(D * var_per_d_e))
+        f = random.gauss(0, math.sqrt(D * var_per_d_f))
+        new_x = x + (D + e) * math.cos(theta)
+        new_y = y + (D + e) * math.sin(theta)
+        new_theta = theta + f
+        new_particles.append((new_x, new_y, new_theta))
+    return new_particles
+
+def rotate_particles(particles, alpha):
+    """Rotate particles with noise."""
+    new_particles = []
+    for (x, y, theta) in particles:
+        g = random.gauss(0, math.sqrt(abs(alpha * var_per_a_g)))
+        new_theta = theta + alpha + g
+        new_particles.append((x, y, new_theta))
+    return new_particles
+
+def estimate_position(particles):
+    """Estimate robot's position as the mean of particles."""
+    x_mean = sum(x for x, y, theta in particles) / len(particles)
+    y_mean = sum(y for x, y, theta in particles) / len(particles)
+    theta_mean = sum(theta for x, y, theta in particles) / len(particles)
+    print("estimate point" + str(x_mean))
+    print(y_mean)
+    print(theta_mean)
+    return x_mean, y_mean, theta_mean
+
+def translate_point(point):
+    (x, y, theta) = point
+    return (x * SCALE + OFFSET,  -SCALE * y + SCALE + OFFSET, theta)
+
+def translate_particles(particles):
+    t_particles = []
+    for point in particles:
+        t_particles.append(translate_point(point))
+    return t_particles
+
+def navigate_to_waypoint(Wx, Wy):
+    global particles
+    """Navigate the robot to the specified waypoint."""
+    x, y, theta = estimate_position(particles)
+    
+    theta_goal = math.atan2(Wy - y, Wx - x)
+    turn_angle = theta_goal - theta
+    if turn_angle > math.pi:
+        turn_angle -= 2 * math.pi
+
+    # Rotate first
+    print("theta goal " + str(theta_goal))
+    print(turn_angle)
+    turn_left(turn_angle * DEG_PER_RAD)
+    particles = rotate_particles(particles, turn_angle)
+    t_particles = translate_particles(particles)
+    print("drawParticles:" + str(t_particles))  # Display updated particles
+    
+    # Draw movement path
+    (tx,ty, _) = translate_point((x, y, theta))
+    (tWx, tWy, _) = translate_point((Wx, Wy, 0))
+    print("drawLine:" + str((tx, ty, tWx, tWy)))
+
+    # Move forward
+    distance = math.sqrt((Wx - x)**2 + (Wy - y)**2)
+    move_forward(distance * DEG_PER_METRE)
+    particles = move_particles_forward(particles, distance)
+    t_particles = translate_particles(particles)
+    print("drawParticles:" + str(t_particles))  # Display updated particles
+    #time.sleep(0.05)
+    #value = -1
+    #try:
+    #    value = BP.get_sensor(BP.PORT_1)
+    #    print("sensor reading" + str(value))
+    #except brickpi3.SensorError as error:
+    #    print(error)
+    #time.sleep(0.1)
+
+
+walls = [[(0.6,0),(0.6,1)],[(0.2, 0.5), (0.2, 1)],[(1, -1),(1,1)]]
+def calculate_likelihood(x, y, theta, z):
+    distances = []
+    for w in walls:
+        ax, ay, bx, by = w[0,0], w[0,1], w[1,0], w[1,1]
+        d = ((by - ay) * (ax - x) - (bx - ax) * (ay - y)) / ((by - ay) * math.cos(theta) - (bx - ax) * math.sin(theta))
+        if d < 0: d = 9999
+        distances.append(d)
+    ids = np.argsort(distances)
+    for id in ids:
+        m = distances[id]
+        xc = x + m * math.cos(theta)
+        yc = y + m * math.sin(theta)
+        ax, ay, bx, by = walls[id,0,0], walls[id,0,1], walls[id,1,0], walls[id,1,1]
+        if ((xc>=ax and xc<=bx) or (xc<=ax and xc>=bx)) and ((yc>=ay and yc<=by) or (yc<=ay and yc>=by)):
+            return math.exp(-(z - m) ** 2 / (2 * sigma_s ** 2)) + const_k
+    return 0
+    
+
+BP.set_sensor_type(BP.PORT_1, BP.SENSOR_TYPE.NXT_ULTRASONIC)
+
+# Interactive input for navigation
+wpx = [0.84, 1.8, 1.8, 1.38, 1.38, 1.14, 1.14, 0.84, 0.84]
+wpy = [0.3, 0.3, 0.54, 0.54, 1.68, 1.68, 0.84, 0.84, 0.3]
+#1. (84, 30)
+#2. (180, 30)
+#3. (180, 54)
+#4. (138, 54)
+#5. (138, 168)
+#6. (114, 168)
+#7. (114, 84)
+#8. (84, 84)
+#9. (84, 30)
+
+calculate_likelihood(0, 0, 0, 0.5)
+
+MANUAL_INPUT = True
+
+try:
+    if (not(MANUAL_INPUT)):
+        for i in range(5):
+            navigate_to_waypoint(0.1 * i, 0)
+    else:
+        while True:
+            Wx = float(input("Enter target X (meters): "))
+            Wy = float(input("Enter target Y (meters): "))
+            navigate_to_waypoint(Wx, Wy)
+        
+except KeyboardInterrupt:
+    BP.reset_all()
