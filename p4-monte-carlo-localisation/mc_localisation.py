@@ -11,9 +11,9 @@ var_per_d_e, var_per_d_f, var_per_a_g = 0.025, 0.00004, 0.00159     # Variance r
 sigma_s = 0.0001 # standard deviation of sensor readings
 const_k = 0.0001 # constant used for giving 'heavy tails'/robustness to likelihood
 
-# Initialize particles at (0,0,0)
+# Initialize particles at (0,0,0,1/NUM_PARTICLES)
 NUM_PARTICLES = 100
-particles = [(0, 0, 0) for _ in range(NUM_PARTICLES)]
+particles = [(0, 0, 0, 1/NUM_PARTICLES) for _ in range(NUM_PARTICLES)]
 
 BP = brickpi3.BrickPi3()
 
@@ -48,37 +48,37 @@ def turn_left(degrees, power_limit=DEFAULT_POWER):
 def move_particles_forward(particles, D):
     """Move particles forward with noise."""
     new_particles = []
-    for (x, y, theta) in particles:
+    for (x, y, theta, w) in particles:
         e = random.gauss(0, math.sqrt(D * var_per_d_e))
         f = random.gauss(0, math.sqrt(D * var_per_d_f))
         new_x = x + (D + e) * math.cos(theta)
         new_y = y + (D + e) * math.sin(theta)
         new_theta = theta + f
-        new_particles.append((new_x, new_y, new_theta))
+        new_particles.append((new_x, new_y, new_theta, w))
     return new_particles
 
 def rotate_particles(particles, alpha):
     """Rotate particles with noise."""
     new_particles = []
-    for (x, y, theta) in particles:
+    for (x, y, theta, w) in particles:
         g = random.gauss(0, math.sqrt(abs(alpha * var_per_a_g)))
         new_theta = theta + alpha + g
-        new_particles.append((x, y, new_theta))
+        new_particles.append((x, y, new_theta, w))
     return new_particles
 
 def estimate_position(particles):
     """Estimate robot's position as the mean of particles."""
-    x_mean = sum(x for x, y, theta in particles) / len(particles)
-    y_mean = sum(y for x, y, theta in particles) / len(particles)
-    theta_mean = sum(theta for x, y, theta in particles) / len(particles)
+    x_mean = sum(x for x, _, _, _ in particles) / len(particles)
+    y_mean = sum(y for _, y, _, _ in particles) / len(particles)
+    theta_mean = sum(theta for _, _, theta, _ in particles) / len(particles)
     print("estimate point" + str(x_mean))
     print(y_mean)
     print(theta_mean)
     return x_mean, y_mean, theta_mean
 
 def translate_point(point):
-    (x, y, theta) = point
-    return (x * SCALE + OFFSET,  -SCALE * y + SCALE + OFFSET, theta)
+    (x, y, theta, w) = point
+    return (x * SCALE + OFFSET,  -SCALE * y + SCALE + OFFSET, theta, w)
 
 def translate_particles(particles):
     t_particles = []
@@ -105,8 +105,8 @@ def navigate_to_waypoint(Wx, Wy):
     print("drawParticles:" + str(t_particles))  # Display updated particles
     
     # Draw movement path
-    (tx,ty, _) = translate_point((x, y, theta))
-    (tWx, tWy, _) = translate_point((Wx, Wy, 0))
+    (tx,ty, _, _) = translate_point((x, y, theta, 0))
+    (tWx, tWy, _, _) = translate_point((Wx, Wy, 0, 0))
     print("drawLine:" + str((tx, ty, tWx, tWy)))
 
     # Move forward
@@ -129,7 +129,7 @@ walls = [[(0.6,0),(0.6,1)],[(0.2, 0.5), (0.2, 1)],[(1, -1),(1,1)]]
 def calculate_likelihood(x, y, theta, z):
     distances = []
     for w in walls:
-        ax, ay, bx, by = w[0,0], w[0,1], w[1,0], w[1,1]
+        ax, ay, bx, by = w[0][0], w[0][1], w[1][0], w[1][1]
         d = ((by - ay) * (ax - x) - (bx - ax) * (ay - y)) / ((by - ay) * math.cos(theta) - (bx - ax) * math.sin(theta))
         if d < 0: d = 9999
         distances.append(d)
@@ -138,7 +138,8 @@ def calculate_likelihood(x, y, theta, z):
         m = distances[id]
         xc = x + m * math.cos(theta)
         yc = y + m * math.sin(theta)
-        ax, ay, bx, by = walls[id,0,0], walls[id,0,1], walls[id,1,0], walls[id,1,1]
+        w = walls[id]
+        ax, ay, bx, by = w[0][0], w[0][1], w[1][0], w[1][1]
         if ((xc>=ax and xc<=bx) or (xc<=ax and xc>=bx)) and ((yc>=ay and yc<=by) or (yc<=ay and yc>=by)):
             return math.exp(-(z - m) ** 2 / (2 * sigma_s ** 2)) + const_k
     return 0
