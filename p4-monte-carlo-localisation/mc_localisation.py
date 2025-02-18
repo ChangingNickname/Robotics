@@ -86,16 +86,56 @@ def translate_particles(particles):
         t_particles.append(translate_point(point))
     return t_particles
 
+# Before resampling, weights must sum to 1:
+def normalize_weights(particles):
+    """ Normalize particle weights so they sum to 1 """
+    total_weight = sum(w for (_, _, _, w) in particles)
+    if total_weight == 0:
+        return [(x, y, theta, 1 / len(particles)) for (x, y, theta, w) in particles]
+    return [(x, y, theta, w / total_weight) for (x, y, theta, w) in particles]
+
+# Once weights are normalized, resample particles based on likelihood:
+def resample_particles(particles):
+    """ Resample particles using Roulette Wheel Selection """
+    cumulative_weights = []
+    total_weight = sum(w for (_, _, _, w) in particles)
+    
+    cumulative_sum = 0
+    for x, y, theta, w in particles:
+        cumulative_sum += w / total_weight
+        cumulative_weights.append((x, y, theta, cumulative_sum))
+    
+    new_particles = []
+    for _ in range(len(particles)):
+        r = random.uniform(0, 1)
+        for x, y, theta, c_weight in cumulative_weights:
+            if r <= c_weight:
+                new_particles.append((x, y, theta, 1 / len(particles)))  # New weights are uniform
+                break
+    return new_particles
+
+def get_sonar_reading():
+    """Read sonar sensor value and apply systematic correction."""
+    try:
+        raw_value = BP.get_sensor(BP.PORT_1)  # Read sensor value
+        corrected_value = raw_value - 7  # Subtract 7 cm bias from calibration
+        return max(0, corrected_value)  # Ensure non-negative value
+    except brickpi3.SensorError:
+        return None  # Return None if the sensor fails
+
 def navigate_to_waypoint(Wx, Wy):
     global particles
     """Navigate the robot to the specified waypoint."""
+    # 1. Estimate robot's position
     x, y, theta = estimate_position(particles)
     
+    # 2. Compute angle to goal
     theta_goal = math.atan2(Wy - y, Wx - x)
     turn_angle = theta_goal - theta
     if turn_angle > math.pi:
-        turn_angle -= 2 * math.pi
+        turn_angle -= 2 * math.pi  # Keep angle within [-pi, pi]
 
+    # 3. Rotate
     # Rotate first
     print("theta goal " + str(theta_goal))
     print(turn_angle)
@@ -109,12 +149,13 @@ def navigate_to_waypoint(Wx, Wy):
     (tWx, tWy, _, _) = translate_point((Wx, Wy, 0, 0))
     print("drawLine:" + str((tx, ty, tWx, tWy)))
 
-    # Move forward
+    # 4. Move forward
     distance = math.sqrt((Wx - x)**2 + (Wy - y)**2)
     move_forward(distance * DEG_PER_METRE)
     particles = move_particles_forward(particles, distance)
-    t_particles = translate_particles(particles)
-    print("drawParticles:" + str(t_particles))  # Display updated particles
+
+    # t_particles = translate_particles(particles)
+    # print("drawParticles:" + str(t_particles))  # Display updated particles
     #time.sleep(0.05)
     #value = -1
     #try:
@@ -124,6 +165,20 @@ def navigate_to_waypoint(Wx, Wy):
     #    print(error)
     #time.sleep(0.1)
 
+    # 5. Read sonar measurement
+    sonar_reading = get_sonar_reading()
+
+    # 6. Update particle weights
+    particles = [(x, y, theta, w * calculate_likelihood(x, y, theta, sonar_reading)) for (x, y, theta, w) in particles]
+
+    # 7. Normalize weights
+    particles = normalize_weights(particles)
+
+    # 8. Resample particles
+    particles = resample_particles(particles)
+
+    # 9. Display updated particles
+    print("drawParticles:" + str(translate_particles(particles)))
 
 walls = [[(0.6,0),(0.6,1)],[(0.2, 0.5), (0.2, 1)],[(1, -1),(1,1)]]
 def calculate_likelihood(x, y, theta, z):
