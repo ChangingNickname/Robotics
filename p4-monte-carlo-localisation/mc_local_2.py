@@ -9,8 +9,8 @@ import numpy as np
 
 # sigma_e, sigma_f, sigma_g = 0.5, 0.02, 0.05  # Noise standard deviations (for 10cm forward, pi/2 radians turned)
 var_per_d_e, var_per_d_f, var_per_a_g = 0.025, 0.025, 0.00159     # Variance relative to distance moved / angle turned
-sigma_s = 0.01 # standard deviation of sensor readings
-const_k = 0.000001 # constant used for giving 'heavy tails'/robustness to likelihood
+sigma_s = 0.05 # standard deviation of sensor readings
+const_k = 0.0001 # constant used for giving 'heavy tails'/robustness to likelihood
 
 # Initialize particles at (0,0,0,1/NUM_PARTICLES)
 NUM_PARTICLES = 100
@@ -179,7 +179,7 @@ def localise():
         print(sonar_reading)
         if sonar_reading < 150: 
             # 6. Update particle weights
-            particles = [(x, y, theta, w * calculate_likelihood(x, y, theta + de * (math.pi / 180), sonar_reading)) for (x, y, theta, w) in particles]
+            particles = [(x, y, theta, w * calculate_likelihood(x, y, theta + de * (math.pi / 180), sonar_reading / 100)) for (x, y, theta, w) in particles]
             particles = normalize_weights(particles)  
         time.sleep(0.5)
 
@@ -216,15 +216,15 @@ def calculate_likelihood(x, y, theta, z):
 
 BP.set_sensor_type(BP.PORT_1, BP.SENSOR_TYPE.NXT_ULTRASONIC)
 
-walls = [[(0,0),(1,0)],[(1,0),(1,1)],[(1,1),(0,1)],[(0,0),(0,1)]]
-#walls = [[(0,0),(0,1.68)],
-         #[(0,1.68),(0.84,1.68)],
-         #[(0.84,1.26),(0.84,2.1)], 
-         #[(0.84,2.1),(1.68,2.1)],
-         #[(1.68,2.1),(1.68,0.84)],
-         #[(1.68,0.84),(2.1,0.84)],
-         #[(2.1,0.84),(2.1,0)],
-         #[(2.1,0),(0,0)]]
+# walls = [[(0,0),(1,0)],[(1,0),(1,1)],[(1,1),(0,1)],[(0,0),(0,1)]]
+walls = [[(0,0),(0,1.68)],
+         [(0,1.68),(0.84,1.68)],
+         [(0.84,1.26),(0.84,2.1)], 
+         [(0.84,2.1),(1.68,2.1)],
+         [(1.68,2.1),(1.68,0.84)],
+         [(1.68,0.84),(2.1,0.84)],
+         [(2.1,0.84),(2.1,0)],
+         [(2.1,0),(0,0)]]
 # O 0 0
 # A 0 168
 # B 84 168
@@ -236,10 +236,8 @@ walls = [[(0,0),(1,0)],[(1,0),(1,1)],[(1,1),(0,1)],[(0,0),(0,1)]]
 # H 210 0
 
 # Interactive input for navigation
-wpx = [0.25,]
-wpy = [0.25,]
-#wpx = [0.84, 1.04, 1.24, 1.44, 1.64, 1.8, 1.8, 1.6, 1.38, 1.38, 1.38, 1.38, 1.38, 1.38, 1.38, 1.14, 1.14, 1.14, 1.14, 1.14, 0.94, 0.84, 0.84, 0.84, 0.84]
-#wpy = [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.54, 0.54, 0.54, 0.74, 0.94, 1.14, 1.34, 1.54, 1.68, 1.68, 1.48, 1.28, 1.08, 0.84, 0.84, 0.84, 0.64, 0.44, 0.3]
+wpx = [0.84, 1.04, 1.24, 1.44, 1.64, 1.8, 1.8, 1.6, 1.38, 1.38, 1.38, 1.38, 1.38, 1.38, 1.38, 1.14, 1.14, 1.14, 1.14, 1.14, 0.94, 0.84, 0.84, 0.84, 0.84]
+wpy = [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.54, 0.54, 0.54, 0.74, 0.94, 1.14, 1.34, 1.54, 1.68, 1.68, 1.48, 1.28, 1.08, 0.84, 0.84, 0.84, 0.64, 0.44, 0.3]
 #1. (84, 30)
 #2. (180, 30)
 #3. (180, 54)
@@ -249,8 +247,6 @@ wpy = [0.25,]
 #7. (114, 84)
 #8. (84, 84)
 #9. (84, 30)
-
-calculate_likelihood(0, 0, 0, 0.5)
 
 MANUAL_INPUT = False
 
